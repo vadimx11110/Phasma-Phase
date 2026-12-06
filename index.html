@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10251c">
+<title>Forest Hop — Gorilla Playground Prototype</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#10251c; font-family:system-ui,-apple-system,Segoe UI,sans-serif; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+  #hud { position:fixed; inset:0; pointer-events:none; color:#f4f4df; }
+  #title { position:absolute; left:16px; top:14px; font-weight:800; letter-spacing:.04em; text-shadow:0 2px 8px #000; }
+  #help { position:absolute; left:16px; bottom:16px; max-width:min(540px,calc(100vw - 32px)); padding:10px 13px; border-radius:12px; background:#07140fcc; font-size:13px; line-height:1.45; }
+  #score { position:absolute; right:16px; top:14px; padding:8px 12px; border-radius:12px; background:#07140fcc; font-weight:700; }
+  #overlay { position:fixed; inset:0; display:grid; place-items:center; background:#07140dbb; color:#fff; }
+  #card { width:min(440px,calc(100vw - 32px)); padding:24px; border:1px solid #ffffff30; border-radius:20px; background:#132b20; box-shadow:0 20px 80px #0008; }
+  #card h1 { margin:0 0 8px; font-size:28px; }
+  #card p { color:#d1dfd2; line-height:1.5; }
+  button { border:0; border-radius:12px; padding:12px 18px; color:#10251c; background:#b7ed9b; font-weight:800; font-size:16px; cursor:pointer; }
+  .small { font-size:12px; color:#a9c2ad; margin-top:12px; }
+  @media (max-width:700px) { #help {font-size:12px;} }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Forest playground game"></canvas>
+<div id="hud">
+  <div id="title">🌲 FOREST HOP</div>
+  <div id="score">Orbs: <span id="points">0</span></div>
+  <div id="help"><b>Move:</b> WASD / arrow keys · <b>Jump:</b> Space · <b>Look:</b> drag / swipe<br>Collect the glowing orbs and explore the forest. On a touchscreen, use the on-screen controls.</div>
+</div>
+<div id="overlay">
+  <div id="card">
+    <h1>Forest Hop</h1>
+    <p>A tiny, original forest playground prototype. Explore, hop over logs, and collect glowing forest orbs.</p>
+    <button id="start">Start exploring</button>
+    <div class="small">This is a 2D browser prototype, not a Quest VR build or APK.</div>
+  </div>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('points');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start');
+  let W=0,H=0,dpr=1, started=false, score=0, last=0;
+  const keys = new Set();
+  const player = { x:0, y:0, vx:0, vy:0, z:0, vz:0, dir:0, radius:15, grounded:true };
+  let camera=0, trees=[], logs=[], orbs=[];
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  function resize(){
+    dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+    canvas.width=Math.floor(W*dpr); canvas.height=Math.floor(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener('resize',resize); resize();
+  function makeWorld(){
+    trees=[]; logs=[]; orbs=[];
+    for(let i=0;i<65;i++) trees.push({x:rand(-1500,1500),y:rand(-1300,1300),r:rand(22,48),shade:rand(0,1)});
+    for(let i=0;i<20;i++) logs.push({x:rand(-1100,1100),y:rand(-1000,1000),w:rand(65,125),h:rand(18,30)});
+    for(let i=0;i<24;i++) orbs.push({x:rand(-1200,1200),y:rand(-1100,1100),taken:false,phase:rand(0,6.28)});
+  }
+  makeWorld();
+  function start(){ started=true; overlay.style.display='none'; last=performance.now(); requestAnimationFrame(loop); }
+  startBtn.addEventListener('click',start);
+  addEventListener('keydown',e=>{keys.add(e.key.toLowerCase()); if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase())) e.preventDefault();});
+  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+  let dragging=false, lastX=0;
+  canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId);});
+  canvas.addEventListener('pointermove',e=>{if(dragging){player.dir+=(e.clientX-lastX)*.006;lastX=e.clientX;}});
+  canvas.addEventListener('pointerup',()=>dragging=false);
+  canvas.addEventListener('pointercancel',()=>dragging=false);
+  function worldToScreen(x,y){
+    const dx=x-player.x, dy=y-player.y;
+    const c=Math.cos(-player.dir), s=Math.sin(-player.dir);
+    const rx=dx*c-dy*s, ry=dx*s+dy*c;
+    const scale=1/(1+Math.max(-.55,ry/1500)*.24);
+    return {x:W/2+rx*scale,y:H*.56+ry*.55*scale,scale,depth:ry};
+  }
+  function circle(x,y,r,color){
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+  }
+  function draw(){
+    const sky=ctx.createLinearGradient(0,0,0,H);
+    sky.addColorStop(0,'#80b7a1');sky.addColorStop(.55,'#b7c99b');sky.addColorStop(1,'#526f45');
+    ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+    // Distant hills
+    ctx.fillStyle='#557d59';
+    ctx.beginPath();ctx.moveTo(0,H*.48);
+    for(let x=0;x<=W+40;x+=40)ctx.lineTo(x,H*.39+Math.sin(x*.008+camera*.0004)*30);
+    ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#466943';ctx.fillRect(0,H*.55,W,H*.45);
+    // Ground speckles
+    for(let i=0;i<90;i++){
+      const x=((i*137+camera*.17)% (W+80))-40, y=H*.57+(i*71%(H*.42));
+      circle(x,y,1.5,'#9db77766');
+    }
+    const objects=[];
+    for(const t of trees) objects.push({kind:'tree',o:t,depth:(t.y-player.y)});
+    for(const l of logs) objects.push({kind:'log',o:l,depth:(l.y-player.y)});
+    for(const o of orbs) if(!o.taken) objects.push({kind:'orb',o,depth:o.y-player.y});
+    objects.sort((a,b)=>b.depth-a.depth);
+    for(const item of objects){
+      const o=item.o, p=worldToScreen(o.x,o.y);
+      if(p.x<-120||p.x>W+120||p.y<-180||p.y>H+150)continue;
+      if(item.kind==='tree'){
+        const r=o.r*p.scale;
+        ctx.fillStyle='#493b2b';ctx.fillRect(p.x-r*.19,p.y-r*.1,r*.38,r*1.5);
+        circle(p.x,p.y-r*.45,r*1.1,o.shade>.5?'#1d573c':'#276747');
+        circle(p.x-r*.4,p.y-r*.65,r*.72,'#347a4e');
+        circle(p.x+r*.38,p.y-r*.58,r*.78,'#2b6a43');
+      } else if(item.kind==='log'){
+        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(.12);
+        ctx.fillStyle='#755039';ctx.fillRect(-o.w*p.scale/2,-o.h*p.scale/2,o.w*p.scale,o.h*p.scale);
+        ctx.fillStyle='#a87a50';circle(-o.w*p.scale/2,0,o.h*p.scale*.52,'#a87a50');
+        ctx.restore();
+      } else {
+        const pulse=1+Math.sin(performance.now()*.004+o.phase)*.18;
+        circle(p.x,p.y-10*p.scale,8*p.scale*pulse,'#fff1a8');
+        circle(p.x,p.y-10*p.scale,4*p.scale*pulse,'#ffe45e');
+      }
+    }
+    // Player avatar, simple original friendly forest creature
+    ctx.save();ctx.translate(W/2,H*.72-player.z);
+    ctx.fillStyle='#111';ctx.globalAlpha=.18;ctx.beginPath();ctx.ellipse(0,22,25,8,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+    ctx.fillStyle='#72513c';ctx.beginPath();ctx.ellipse(0,0,20,25,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#8e6a4c';ctx.beginPath();ctx.arc(0,-20,17,0,Math.PI*2);ctx.fill();
+    circle(-6,-23,2.5,'#fff');circle(6,-23,2.5,'#fff');circle(-6,-23,1.2,'#18251c');circle(6,-23,1.2,'#18251c');
+    ctx.strokeStyle='#37271e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-15,5,.15,Math.PI-.15);ctx.stroke();
+    ctx.strokeStyle='#72513c';ctx.lineWidth=9;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-13,-2);ctx.lineTo(-26,9+Math.sin(performance.now()*.008)*3);ctx.moveTo(13,-2);ctx.lineTo(26,9-Math.sin(performance.now()*.008)*3);ctx.stroke();
+    ctx.restore();
+    // Simple crosshair
+    ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W/2,H*.56,5,0,Math.PI*2);ctx.stroke();
+  }
+  function update(dt){
+    const forward=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0);
+    const side=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
+    const accel=520, friction=Math.pow(.08,dt);
+    const fx=Math.sin(player.dir), fy=-Math.cos(player.dir);
+    const rx=Math.cos(player.dir), ry=Math.sin(player.dir);
+    player.vx+=(fx*forward+rx*side)*accel*dt;
+    player.vy+=(fy*forward+ry*side)*accel*dt;
+    player.vx*=friction;player.vy*=friction;
+    const speed=Math.hypot(player.vx,player.vy), max=360;
+    if(speed>max){player.vx*=max/speed;player.vy*=max/speed;}
+    player.x+=player.vx*dt;player.y+=player.vy*dt;
+    if(keys.has(' ')&&player.grounded){player.vz=390;player.grounded=false;}
+    player.z+=player.vz*dt;player.vz-=980*dt;
+    if(player.z<0){player.z=0;player.vz=0;player.grounded=true;}
+    for(const o of orbs){
+      if(!o.taken&&Math.hypot(o.x-player.x,o.y-player.y)<48){o.taken=true;score++;scoreEl.textContent=score;}
+    }
+    if(orbs.every(o=>o.taken)){for(const o of orbs){o.taken=false;o.x=rand(-1200,1200);o.y=rand(-1100,1100);}}
+  }
+  function loop(now){
+    if(!started)return;
+    const dt=Math.min((now-last)/1000,.033);last=now;
+    update(dt);draw();requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>
