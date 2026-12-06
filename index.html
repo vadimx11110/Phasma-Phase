@@ -3,164 +3,78 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#10251c">
-<title>Forest Hop — Gorilla Playground Prototype</title>
+<meta name="theme-color" content="#10151a">
+<title>Phasma Phase — Facility Salvage</title>
 <style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#10251c; font-family:system-ui,-apple-system,Segoe UI,sans-serif; }
-  canvas { display:block; width:100%; height:100%; touch-action:none; }
-  #hud { position:fixed; inset:0; pointer-events:none; color:#f4f4df; }
-  #title { position:absolute; left:16px; top:14px; font-weight:800; letter-spacing:.04em; text-shadow:0 2px 8px #000; }
-  #help { position:absolute; left:16px; bottom:16px; max-width:min(540px,calc(100vw - 32px)); padding:10px 13px; border-radius:12px; background:#07140fcc; font-size:13px; line-height:1.45; }
-  #score { position:absolute; right:16px; top:14px; padding:8px 12px; border-radius:12px; background:#07140fcc; font-weight:700; }
-  #overlay { position:fixed; inset:0; display:grid; place-items:center; background:#07140dbb; color:#fff; }
-  #card { width:min(440px,calc(100vw - 32px)); padding:24px; border:1px solid #ffffff30; border-radius:20px; background:#132b20; box-shadow:0 20px 80px #0008; }
-  #card h1 { margin:0 0 8px; font-size:28px; }
-  #card p { color:#d1dfd2; line-height:1.5; }
-  button { border:0; border-radius:12px; padding:12px 18px; color:#10251c; background:#b7ed9b; font-weight:800; font-size:16px; cursor:pointer; }
-  .small { font-size:12px; color:#a9c2ad; margin-top:12px; }
-  @media (max-width:700px) { #help {font-size:12px;} }
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10151a;font-family:system-ui,Segoe UI,sans-serif}canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none;color:#edf4f4;text-shadow:0 2px 5px #000}#brand{position:absolute;top:14px;left:16px;font-weight:900;letter-spacing:.13em;font-size:14px}#stats{position:absolute;top:14px;right:16px;text-align:right;background:#081015c9;border:1px solid #ffffff20;border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.6}#hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;text-align:center;background:#081015d9;border:1px solid #ffffff20;border-radius:12px;padding:9px 14px;font-size:12px}#overlay{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#05090dcc,#080f16ee);color:white;padding:18px}#panel{width:min(520px,100%);background:#131d25;border:1px solid #78909c55;border-radius:20px;padding:24px;box-shadow:0 20px 80px #000b}h1{margin:0 0 8px;letter-spacing:.08em;font-size:clamp(25px,6vw,38px)}p{color:#c4d0d4;line-height:1.5}.tag{color:#a8d9d4;font-size:11px;letter-spacing:.2em;font-weight:800}button{border:0;border-radius:12px;padding:13px 18px;background:#b4e1d7;color:#10201e;font-size:15px;font-weight:900;cursor:pointer;margin:5px 7px 0 0}button.secondary{background:#273943;color:#e9f4f4;border:1px solid #71858d}.small{font-size:11px;color:#94a8ad;margin-top:12px}#notice{position:absolute;top:70px;left:50%;transform:translateX(-50%);background:#111d;padding:8px 13px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .2s}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Forest playground game"></canvas>
-<div id="hud">
-  <div id="title">🌲 FOREST HOP</div>
-  <div id="score">Orbs: <span id="points">0</span></div>
-  <div id="help"><b>Move:</b> WASD / arrow keys · <b>Jump:</b> Space · <b>Look:</b> drag / swipe<br>Collect the glowing orbs and explore the forest. On a touchscreen, use the on-screen controls.</div>
-</div>
-<div id="overlay">
-  <div id="card">
-    <h1>Forest Hop</h1>
-    <p>A tiny, original forest playground prototype. Explore, hop over logs, and collect glowing forest orbs.</p>
-    <button id="start">Start exploring</button>
-    <div class="small">This is a 2D browser prototype, not a Quest VR build or APK.</div>
-  </div>
-</div>
-<script>
-(() => {
-  const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
-  const scoreEl = document.getElementById('points');
-  const overlay = document.getElementById('overlay');
-  const startBtn = document.getElementById('start');
-  let W=0,H=0,dpr=1, started=false, score=0, last=0;
-  const keys = new Set();
-  const player = { x:0, y:0, vx:0, vy:0, z:0, vz:0, dir:0, radius:15, grounded:true };
-  let camera=0, trees=[], logs=[], orbs=[];
-  const rand=(a,b)=>a+Math.random()*(b-a);
-  function resize(){
-    dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
-    canvas.width=Math.floor(W*dpr); canvas.height=Math.floor(H*dpr);
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-  }
-  addEventListener('resize',resize); resize();
-  function makeWorld(){
-    trees=[]; logs=[]; orbs=[];
-    for(let i=0;i<65;i++) trees.push({x:rand(-1500,1500),y:rand(-1300,1300),r:rand(22,48),shade:rand(0,1)});
-    for(let i=0;i<20;i++) logs.push({x:rand(-1100,1100),y:rand(-1000,1000),w:rand(65,125),h:rand(18,30)});
-    for(let i=0;i<24;i++) orbs.push({x:rand(-1200,1200),y:rand(-1100,1100),taken:false,phase:rand(0,6.28)});
-  }
-  makeWorld();
-  function start(){ started=true; overlay.style.display='none'; last=performance.now(); requestAnimationFrame(loop); }
-  startBtn.addEventListener('click',start);
-  addEventListener('keydown',e=>{keys.add(e.key.toLowerCase()); if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase())) e.preventDefault();});
-  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-  let dragging=false, lastX=0;
-  canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId);});
-  canvas.addEventListener('pointermove',e=>{if(dragging){player.dir+=(e.clientX-lastX)*.006;lastX=e.clientX;}});
-  canvas.addEventListener('pointerup',()=>dragging=false);
-  canvas.addEventListener('pointercancel',()=>dragging=false);
-  function worldToScreen(x,y){
-    const dx=x-player.x, dy=y-player.y;
-    const c=Math.cos(-player.dir), s=Math.sin(-player.dir);
-    const rx=dx*c-dy*s, ry=dx*s+dy*c;
-    const scale=1/(1+Math.max(-.55,ry/1500)*.24);
-    return {x:W/2+rx*scale,y:H*.56+ry*.55*scale,scale,depth:ry};
-  }
-  function circle(x,y,r,color){
-    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
-  }
-  function draw(){
-    const sky=ctx.createLinearGradient(0,0,0,H);
-    sky.addColorStop(0,'#80b7a1');sky.addColorStop(.55,'#b7c99b');sky.addColorStop(1,'#526f45');
-    ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-    // Distant hills
-    ctx.fillStyle='#557d59';
-    ctx.beginPath();ctx.moveTo(0,H*.48);
-    for(let x=0;x<=W+40;x+=40)ctx.lineTo(x,H*.39+Math.sin(x*.008+camera*.0004)*30);
-    ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
-    ctx.fillStyle='#466943';ctx.fillRect(0,H*.55,W,H*.45);
-    // Ground speckles
-    for(let i=0;i<90;i++){
-      const x=((i*137+camera*.17)% (W+80))-40, y=H*.57+(i*71%(H*.42));
-      circle(x,y,1.5,'#9db77766');
-    }
-    const objects=[];
-    for(const t of trees) objects.push({kind:'tree',o:t,depth:(t.y-player.y)});
-    for(const l of logs) objects.push({kind:'log',o:l,depth:(l.y-player.y)});
-    for(const o of orbs) if(!o.taken) objects.push({kind:'orb',o,depth:o.y-player.y});
-    objects.sort((a,b)=>b.depth-a.depth);
-    for(const item of objects){
-      const o=item.o, p=worldToScreen(o.x,o.y);
-      if(p.x<-120||p.x>W+120||p.y<-180||p.y>H+150)continue;
-      if(item.kind==='tree'){
-        const r=o.r*p.scale;
-        ctx.fillStyle='#493b2b';ctx.fillRect(p.x-r*.19,p.y-r*.1,r*.38,r*1.5);
-        circle(p.x,p.y-r*.45,r*1.1,o.shade>.5?'#1d573c':'#276747');
-        circle(p.x-r*.4,p.y-r*.65,r*.72,'#347a4e');
-        circle(p.x+r*.38,p.y-r*.58,r*.78,'#2b6a43');
-      } else if(item.kind==='log'){
-        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(.12);
-        ctx.fillStyle='#755039';ctx.fillRect(-o.w*p.scale/2,-o.h*p.scale/2,o.w*p.scale,o.h*p.scale);
-        ctx.fillStyle='#a87a50';circle(-o.w*p.scale/2,0,o.h*p.scale*.52,'#a87a50');
-        ctx.restore();
-      } else {
-        const pulse=1+Math.sin(performance.now()*.004+o.phase)*.18;
-        circle(p.x,p.y-10*p.scale,8*p.scale*pulse,'#fff1a8');
-        circle(p.x,p.y-10*p.scale,4*p.scale*pulse,'#ffe45e');
-      }
-    }
-    // Player avatar, simple original friendly forest creature
-    ctx.save();ctx.translate(W/2,H*.72-player.z);
-    ctx.fillStyle='#111';ctx.globalAlpha=.18;ctx.beginPath();ctx.ellipse(0,22,25,8,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
-    ctx.fillStyle='#72513c';ctx.beginPath();ctx.ellipse(0,0,20,25,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#8e6a4c';ctx.beginPath();ctx.arc(0,-20,17,0,Math.PI*2);ctx.fill();
-    circle(-6,-23,2.5,'#fff');circle(6,-23,2.5,'#fff');circle(-6,-23,1.2,'#18251c');circle(6,-23,1.2,'#18251c');
-    ctx.strokeStyle='#37271e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-15,5,.15,Math.PI-.15);ctx.stroke();
-    ctx.strokeStyle='#72513c';ctx.lineWidth=9;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(-13,-2);ctx.lineTo(-26,9+Math.sin(performance.now()*.008)*3);ctx.moveTo(13,-2);ctx.lineTo(26,9-Math.sin(performance.now()*.008)*3);ctx.stroke();
-    ctx.restore();
-    // Simple crosshair
-    ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W/2,H*.56,5,0,Math.PI*2);ctx.stroke();
-  }
-  function update(dt){
-    const forward=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0);
-    const side=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
-    const accel=520, friction=Math.pow(.08,dt);
-    const fx=Math.sin(player.dir), fy=-Math.cos(player.dir);
-    const rx=Math.cos(player.dir), ry=Math.sin(player.dir);
-    player.vx+=(fx*forward+rx*side)*accel*dt;
-    player.vy+=(fy*forward+ry*side)*accel*dt;
-    player.vx*=friction;player.vy*=friction;
-    const speed=Math.hypot(player.vx,player.vy), max=360;
-    if(speed>max){player.vx*=max/speed;player.vy*=max/speed;}
-    player.x+=player.vx*dt;player.y+=player.vy*dt;
-    if(keys.has(' ')&&player.grounded){player.vz=390;player.grounded=false;}
-    player.z+=player.vz*dt;player.vz-=980*dt;
-    if(player.z<0){player.z=0;player.vz=0;player.grounded=true;}
-    for(const o of orbs){
-      if(!o.taken&&Math.hypot(o.x-player.x,o.y-player.y)<48){o.taken=true;score++;scoreEl.textContent=score;}
-    }
-    if(orbs.every(o=>o.taken)){for(const o of orbs){o.taken=false;o.x=rand(-1200,1200);o.y=rand(-1100,1100);}}
-  }
-  function loop(now){
-    if(!started)return;
-    const dt=Math.min((now-last)/1000,.033);last=now;
-    update(dt);draw();requestAnimationFrame(loop);
-  }
-})();
+<div id="hud"><div id="brand">PHASMA PHASE <span style="color:#8ab9ad">/ SALVAGE RUN</span></div><div id="stats">CREDITS: <b id="credits">0</b><br>LOOT: <b id="loot">0</b> / 5<br>STATUS: <b id="status">SAFE</b></div><div id="hint">Desktop: WASD move · mouse look · E collect · Enter sell · Shift sprint<br>Quest: Enter VR, hold controller grips (or pinch) and pull your arms back to move.</div><div id="notice"></div></div>
+<div id="overlay"><div id="panel"><div class="tag">ABANDONED RESEARCH COMPLEX // 07</div><h1>PHASMA PHASE</h1><p>Enter the facility, recover lost research cores, and bring them back to the extraction lift to earn credits. Something is roaming the halls. Keep moving.</p><button id="play">ENTER FACILITY</button><button id="vr" class="secondary">ENTER VR</button><div class="small">Quest 3 WebXR prototype. Use a WebXR-compatible browser and allow VR access. Original fan-made gorilla-style locomotion; not affiliated with Gorilla Tag.</div></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const $=id=>document.getElementById(id);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x111a20);scene.fog=new THREE.Fog(0x111a20,15,65);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,120);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xb7d5e4,0x20252b,1.5));const key=new THREE.DirectionalLight(0xd4e7ef,2.2);key.position.set(4,10,3);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const floorMat=mat(0x343d43),wallMat=mat(0x59636a),darkMat=mat(0x141c22),metalMat=mat(0x82949a,.35,.75),glowMat=new THREE.MeshStandardMaterial({color:0x62e8ce,emissive:0x167b69,emissiveIntensity:1.6}),amberMat=new THREE.MeshStandardMaterial({color:0xffc56a,emissive:0x995016,emissiveIntensity:1.2});
+function box(parent,x,y,z,sx,sy,sz,material,cast=true){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;parent.add(o);return o}
+const floor=box(scene,0,-.18,0,42,.35,42,floorMat,false);
+for(let x=-20;x<=20;x+=5){box(scene,x,3,-20,.18,6,40,wallMat);box(scene,x,3,20,.18,6,40,wallMat)}
+for(let z=-20;z<=20;z+=5){box(scene,-20,3,z,40,6,.18,wallMat);box(scene,20,3,z,40,6,.18,wallMat)}
+box(scene,0,6,0,40,.25,40,darkMat,false);
+// corridor partitions with broad walkways
+for(const [x,z,w,d] of [[-8,-8,1,18],[8,7,1,20],[-1,10,12,1],[12,-7,12,1],[-12,4,12,1]])box(scene,x,2.8,z,w,5.6,d,wallMat);
+for(let i=0;i<14;i++){const x=-17+(i%7)*5.5,z=-16+Math.floor(i/7)*32;box(scene,x,5.65,z,1.3,.12,.35,metalMat);const lamp=new THREE.PointLight(0x76d6ca,1.1,8);lamp.position.set(x,5.1,z);scene.add(lamp)}
+// hazard stripes and crates
+for(const [x,z] of [[-14,-12],[14,12],[-14,12],[14,-12]]){box(scene,x,.55,z,2,1.1,2,darkMat);box(scene,x,1.13,z,2.1,.08,2.1,amberMat)}
+// extraction pad
+const pad=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,.18,32),glowMat);pad.position.set(0,-.01,15);scene.add(pad);const ring=new THREE.Mesh(new THREE.TorusGeometry(2.9,.08,8,48),glowMat);ring.rotation.x=Math.PI/2;ring.position.set(0,.1,15);scene.add(ring);
+const player=new THREE.Group();scene.add(player);player.position.set(0,0,10);
+const gorilla=new THREE.Group();player.add(gorilla);
+const fur=mat(0x292f35,.94),furLight=mat(0x424a50,.95),face=mat(0x171d22,.9),skin=mat(0x594b48,.85),eye=mat(0xe6f0e9,.3),black=mat(0x080b0d,.2);
+function sphere(parent,x,y,z,sx,sy,sz,material){const o=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),material);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+// Stylized detailed gorilla avatar, original geometry
+sphere(gorilla,0,1.12,0,.48,.58,.34,fur);sphere(gorilla,0,1.47,-.03,.39,.37,.34,furLight);
+sphere(gorilla,0,1.37,-.31,.29,.22,.12,face);sphere(gorilla,0,1.29,-.405,.18,.1,.045,skin);
+sphere(gorilla,-.13,1.53,-.32,.055,.065,.035,eye);sphere(gorilla,.13,1.53,-.32,.055,.065,.035,eye);sphere(gorilla,-.13,1.53,-.35,.025,.035,.02,black);sphere(gorilla,.13,1.53,-.35,.025,.035,.02,black);
+sphere(gorilla,-.42,1.47,-.02,.12,.16,.13,fur);sphere(gorilla,.42,1.47,-.02,.12,.16,.13,fur);
+const arms=[];for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(side*.38,1.25,0);gorilla.add(arm);sphere(arm,side*.28,-.05,0,.32,.22,.24,fur);sphere(arm,side*.53,-.22,-.03,.27,.16,.2,furLight);sphere(arm,side*.72,-.32,-.1,.2,.13,.22,face);for(let j=0;j<4;j++)sphere(arm,side*(.64+j*.055),-.43,-.2+j*.11,.055,.12,.055,skin);arms.push(arm)}
+for(const side of [-1,1]){sphere(gorilla,side*.22,.62,0,.16,.31,.18,fur);sphere(gorilla,side*.22,.39,-.05,.17,.12,.22,face)}
+// collectible research canisters
+const loot=[];for(let i=0;i<8;i++){const a=i*2.4+.6,r=7+(i%3)*3;const g=new THREE.Group();g.position.set(Math.cos(a)*r,0,Math.sin(a)*r-1);scene.add(g);const can=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.55,12),metalMat);can.position.y=.42;can.castShadow=true;g.add(can);const band=new THREE.Mesh(new THREE.TorusGeometry(.22,.045,8,20),glowMat);band.rotation.x=Math.PI/2;band.position.y=.42;g.add(band);const l=new THREE.PointLight(0x52d9c4,.7,3);l.position.y=.7;g.add(l);loot.push({group:g,taken:false})}
+// monster: tall shadowy pursuer
+const monster=new THREE.Group();scene.add(monster);const monsterMat=mat(0x101417,.55),monsterGlow=new THREE.MeshStandardMaterial({color:0xff493d,emissive:0x8f130d,emissiveIntensity:2});
+sphere(monster,0,1.35,0,.48,.8,.38,monsterMat);sphere(monster,0,2.05,-.02,.38,.4,.34,monsterMat);sphere(monster,-.14,2.1,-.3,.07,.06,.04,monsterGlow);sphere(monster,.14,2.1,-.3,.07,.06,.04,monsterGlow);
+for(const s of [-1,1]){sphere(monster,s*.48,1.35,0,.2,.65,.2,monsterMat);sphere(monster,s*.18,.43,0,.22,.45,.25,monsterMat)}
+monster.position.set(-14,0,-14);
+let running=false,credits=0,count=0,alert=0,desktopYaw=0,desktopPitch=0,keys={},last=performance.now(),noticeTimer=0;
+function say(t){$('notice').textContent=t;$('notice').style.opacity=1;noticeTimer=2}
+function updateHud(){ $('credits').textContent=credits;$('loot').textContent=count;$('status').textContent=alert>0?'PURSUED':'SAFE';}
+function collect(){let nearest=null,dist=1.8;for(const item of loot){if(item.taken)continue;const d=item.group.position.distanceTo(player.position);if(d<dist){nearest=item;dist=d}}if(nearest){nearest.taken=true;nearest.group.visible=false;count++;updateHud();say('Research core secured. Return to extraction.')}else say('Move closer to a research core.')}
+function sell(){if(player.position.distanceTo(new THREE.Vector3(0,0,15))<3.2&&count>0){credits+=count*25;count=0;updateHud();say('Cargo sold. + credits.');}else say('Bring your cargo to the glowing extraction pad.')}
+$('play').onclick=()=>{running=true;$('overlay').style.display='none';say('Find the glowing research cores.');};
+$('vr').onclick=async()=>{try{if(!navigator.xr)throw new Error('WebXR is not available in this browser.');const ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok)throw new Error('Immersive VR is not supported here.');const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});await renderer.xr.setSession(session);running=true;$('overlay').style.display='none';say('VR connected. Grip and pull to move.');}catch(e){say(e.message||'Could not start VR. Open this page in Quest Browser over HTTPS.');}}
+const controllerStates=new Map();renderer.xr.addEventListener('sessionstart',()=>{controllerStates.clear()});
+function moveBy(dx,dz){player.position.x+=dx;player.position.z+=dz;player.position.x=THREE.MathUtils.clamp(player.position.x,-18.5,18.5);player.position.z=THREE.MathUtils.clamp(player.position.z,-18.5,18.5)}
+function updateVRLocomotion(){const session=renderer.xr.getSession();if(!session)return;const frame=renderer.xr.getFrame();if(!frame)return;const ref=renderer.xr.getReferenceSpace();for(const source of session.inputSources){let space=source.hand?.get('wrist')||source.gripSpace;if(!space)continue;const pose=frame.getPose(space,ref);if(!pose)continue;const p=pose.transform.position;const now=new THREE.Vector3(p.x,p.y,p.z);let active=!!source.gamepad?.buttons?.[1]?.pressed;if(source.hand){const th=source.hand.get('thumb-tip'),ix=source.hand.get('index-finger-tip');if(th&&ix){const a=frame.getJointPose(th,ref),b=frame.getJointPose(ix,ref);if(a&&b){const d=Math.hypot(a.transform.position.x-b.transform.position.x,a.transform.position.y-b.transform.position.y,a.transform.position.z-b.transform.position.z);active=d<.035}}}const old=controllerStates.get(source);if(old&&active&&old.active){const dx=now.x-old.pos.x,dz=now.z-old.pos.z;moveBy(-dx*2.4,-dz*2.4)}controllerStates.set(source,{pos:now,active});}}
+function animate(){requestAnimationFrame(animate);const now=performance.now(),dt=Math.min((now-last)/1000,.04);last=now;if(running){if(noticeTimer>0){noticeTimer-=dt;if(noticeTimer<=0)$('notice').style.opacity=0}
+const inVR=renderer.xr.isPresenting;
+if(inVR){updateVRLocomotion();const head=renderer.xr.getCamera(camera);player.position.x=head.position.x;player.position.z=head.position.z;gorilla.visible=false;}
+else{gorilla.visible=true;const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);const speed=keys.shift?6.5:4.2;moveBy((Math.sin(desktopYaw)*forward+Math.cos(desktopYaw)*side)*speed*dt,(-Math.cos(desktopYaw)*forward+Math.sin(desktopYaw)*side)*speed*dt);camera.position.set(player.position.x,player.position.y+1.55,player.position.z);camera.rotation.order='YXZ';camera.rotation.y=desktopYaw;camera.rotation.x=desktopPitch;}
+for(const item of loot)if(!item.taken)item.group.rotation.y+=dt*.8;
+const toPlayer=new THREE.Vector3(player.position.x-monster.position.x,0,player.position.z-monster.position.z);const distance=toPlayer.length();if(distance>1.9){toPlayer.normalize();monster.position.addScaledVector(toPlayer,dt*(alert>0?2.65:1.25));monster.lookAt(player.position.x,1,player.position.z)}alert=distance<8?1:0;updateHud();if(distance<1.35){player.position.set(0,0,10);monster.position.set(-14,0,-14);count=0;updateHud();say('The creature caught you. Cargo lost — try another run.');}
+if(!inVR){for(const arm of arms){arm.rotation.x=Math.sin(now*.006)*.12;}}
+}
+renderer.render(scene,camera);}
+animate();
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')collect();if(e.key==='Enter')sell();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let dragging=false,px=0,py=0;renderer.domElement.addEventListener('pointerdown',e=>{if(renderer.xr.isPresenting)return;dragging=true;px=e.clientX;py=e.clientY;renderer.domElement.requestPointerLock?.()});addEventListener('pointerup',()=>{dragging=false});addEventListener('mousemove',e=>{if(!dragging||renderer.xr.isPresenting)return;desktopYaw-=e.movementX*.002;desktopPitch=THREE.MathUtils.clamp(desktopPitch-e.movementY*.002,-1.1,1.1)});
+renderer.domElement.addEventListener('dblclick',()=>{if(!renderer.xr.isPresenting)collect()});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script>
-</body>
-</html>
+</body></html>
